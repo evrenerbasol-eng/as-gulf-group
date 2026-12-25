@@ -8,7 +8,7 @@ const scene=byId('scene'), art=byId('art'), panebox=byId('panes'), liner=byId('o
 const spark=byId('spark'), sparks=spark.getContext('2d');
 const cards=[], maps=[], windows=[];
 const narrow=matchMedia('(max-aspect-ratio: 9/10), (max-width: 670px) and (orientation: portrait)');
-let lastView=-1, nowFrame=0, vis=true;
+let lastView=-1, vis=true;
 let cam, webgl, world, width=1456,height=819, pos=0, goal=0, sel=0, drag=null, avoidClick=0, dirty=true, t0=0, playRaf=0;
 const glCards=[], images=[], dots=[], motes=Array.from({length:320},()=>[Math.random(),Math.random(),Math.random(),Math.random()]);
 const quad=[
@@ -175,71 +175,90 @@ function layout(time){
 }
 let lastTick=0, rendered=0, glassTime=0, sceneHeld=false, idleAfter=0;
 let bias=0, aimBias=0, promotion=null, idleSpeed=0;
-let gaze=0, glance=null, glanceIn=0, followScroll=false, lastPointer=null;
+let gaze=0, gazeSpeed=0, glance=null, glanceIn=0, lastPointer=null;
+let smallLooks=1, lookTarget=null;
 const smooth=t=>t*t*(3-2*t);
 const sideAt=n=>{const s=wrap(n,2);return s<=1?s:2-s};
 function stopIdle(ms=3000){
- idleAfter=performance.now()+ms;idleSpeed=0;glanceIn=0;
+ idleAfter=performance.now()+ms;idleSpeed=0;
 }
 function holdScene(hold){
  if(hold===sceneHeld)return;
  sceneHeld=hold;
  scene.classList.toggle('held',hold);
- if(hold){promotion=null;glance=null;followScroll=false}
+ if(hold){promotion=null;glance=null;lookTarget=null;gazeSpeed=0}
  else{lastTick=performance.now();stopIdle(2600);dirty=true;wake()}
 }
-function turnTowards(end,ms){
- if(reduceMotion){gaze=end;glance=null;return}
- glance={from:gaze,to:end,age:0,duration:Math.max(180,ms)};
-}
+// A quiet shift, a held look and an occasional sweep. Keep the pauses
+// separate from the orbital clock so a passing mouse never cuts a turn.
 function noticePanel(){
- // Look across the scene, then follow a passing panel for one short turn.
- // The head rests between glances, independent of the orbit's slow pace.
-  const frontProgress=wrap(pos-bias,1);
- let end;
- if(!narrow.matches&&frontProgress>.27&&frontProgress<.65&&gaze>61){
-   // Catch a front panel as it crosses the torso towards the left.
-   end=clamp(84-94*(frontProgress+.14),10,46);
- }else if(gaze<36)end=72+Math.random()*21;
- else if(gaze>64)end=5+Math.random()*23;
- else end=Math.random()<.5?12:85;
- if(Math.abs(gaze-49)>30&&Math.random()<.15)end=46+Math.random()*9;
- const distance=Math.abs(gaze-end);
- const ms=Math.max(1060,distance*(24+Math.random()*4));
- turnTowards(end,ms);
- glanceIn=ms+2700+Math.random()*3200;
+ const side=gaze<48?1:-1;
+ const crossing=!narrow.matches&&gaze>60&&wrap(pos-bias,1)>.22&&wrap(pos-bias,1)<.63;
+ let to,ms;
+ const wide=smallLooks===0;
+ if(wide){
+   to=side>0?96:0;
+   // The central part of the turn plays close to the original 24 fps.
+   ms=Math.max(3500,Math.abs(to-gaze)*(54+Math.random()*4));
+   glanceIn=2100+Math.random()*1400;
+   smallLooks=1+Math.floor(Math.random()*2);
+ }else{
+   const nearEdge=Math.min(gaze,96-gaze)<9;
+   const direction=nearEdge||crossing?side:-side;
+   const distance=nearEdge?11+Math.random()*2:6+Math.random()*3;
+   to=Math.round(clamp(gaze+direction*distance,0,96));
+   ms=(crossing?3400:4000)+Math.random()*450;
+   glanceIn=1300+Math.random()*1050;
+   smallLooks--;
+ }
+ glance={from:gaze,to,ms,wide,age:0};
+}
+function sweepEase(t){
+ // Integrate a smooth velocity ramp at each end. No speed jump on
+ // departure, at cruise speed or on arrival.
+ const ramp=.22, u=Math.min(t,1-t);
+ const x=u/ramp;
+ const d=(u<ramp?ramp*x*x*x*(1-.5*x):u-ramp*.5)/(1-ramp);
+ return t<=.5?d:1-d;
+}
+function trackLook(end,rate){
+ glance=null;smallLooks=1;glanceIn=0;
+ lookTarget={end,rate};
+}
+function followLook(dt){
+ // A critically damped response preserves velocity across rapid changes
+ // of direction. Limit travel even for a single large wheel event.
+ const {end,rate}=lookTarget;
+ const seconds=dt/1000, omega=12, limit=2*rate/omega;
+ const gap=clamp(gaze-end,-limit,limit);
+ const impulse=(gazeSpeed+omega*gap)*seconds, decay=Math.exp(-omega*seconds);
+ let next=clamp(gaze-gap+(gap+impulse)*decay,0,96);
+ const speed=(gazeSpeed-omega*impulse)*decay;
+ const finished=reduceMotion||(Math.abs(next-end)<.015&&Math.abs(speed)<.18);
+ if(finished)next=end;
+ if(portrait.draw(next)||reduceMotion){
+   gaze=next;gazeSpeed=finished?0:speed;
+   if(finished)lookTarget=null;
+ }
 }
 function updateGaze(dt,quiet){
- if(followScroll){
-   gaze=96*sideAt(pos);
-   if(Math.abs(pos-goal)<.0004)followScroll=false;
- }else if(drag?.pan){
+ if(drag?.pan){
    const look=narrow.matches?96*sideAt(pos):clamp(drag.look-(pos-drag.begin)*52,0,96);
-   gaze=lerp(gaze,look,1-Math.exp(-dt/90));
- }else{
-   if(quiet){
-     if(glanceIn===0)glanceIn=1650;
-     glanceIn-=dt;
-     if(glanceIn<=0&&!glance)noticePanel();
-   }
-   if(glance&&(quiet||promotion||glance.manual)){
-     const next=Math.min(glance.duration,glance.age+dt);
-     const t=next/glance.duration;
-     // The photographed endpoints already slow down; keep the middle fluid.
-     const f=lerp(glance.from,glance.to,.56*t+.44*smooth(t));
-     if(portrait.has(f)||promotion||glance.manual){
-       glance.age=next;gaze=f;
-       if(t===1)glance=null;
-     }
-   }
+   trackLook(look,46);
  }
- nowFrame=gaze;
- portrait.draw(gaze);
-}
-function manualTurn(end){
- followScroll=false;
- turnTowards(end,Math.max(320,Math.abs(gaze-end)*15));
- if(glance)glance.manual=true;
+ if(lookTarget){followLook(dt);return}
+ if(!glance&&quiet){
+   glanceIn-=dt;
+   if(glanceIn<=0)noticePanel();
+ }
+ if(!glance){portrait.draw(gaze);return}
+ const age=Math.min(glance.ms,glance.age+dt);
+ const t=age/glance.ms;
+ const f=lerp(glance.from,glance.to,glance.wide?sweepEase(t):(.5-.5*Math.cos(Math.PI*t)));
+ if(!portrait.draw(f))return;
+ gazeSpeed=(f-gaze)*1000/dt;
+ gaze=f;glance.age=age;
+ if(t===1){glance=null;gazeSpeed=0}
 }
 function faceFor(index){
  if(narrow.matches)return sideAt(index);
@@ -256,9 +275,13 @@ function promote(i){
  const gazeGap=Math.abs(gaze-face*96);
  const ms=reduceMotion?0:Math.min(1420,Math.max(180,Math.min(1,Math.abs(dest-pos))*690,travel*870,Math.abs(face-bias)*690,gazeGap*13.4));
  stopIdle();
- goal=dest;aimBias=face;followScroll=false;
+ goal=dest;aimBias=face;lookTarget=null;
  promotion={index:i,scrollOrigin:scrollY,from:pos,fromBias:bias,age:0,ms,landed:0};
- turnTowards(face*96,ms);
+ // A selection gets a short acknowledgement. Never squeeze the entire
+ // four-second shot into the time it takes a panel to come forward.
+ const to=gaze+clamp(face*96-gaze,-ms*.019,ms*.019);
+ glance=reduceMotion?null:{from:gaze,to,age:0,ms,wide:false};
+ smallLooks=1;glanceIn=0;
  dirty=true;wake();
 }
 function cancelPromotion(){
@@ -272,7 +295,7 @@ function tick(t){
  const dt=clamp(t-lastTick,1,60);lastTick=t;
  const moving=Math.abs(goal-pos)>.0004||Math.abs(aimBias-bias)>.0004;
  const idle=!reduceMotion&&!promotion&&!drag&&!moving&&t>idleAfter&&t>t0+1450&&scrollY<=byId('track').offsetHeight-innerHeight+1;
- const still=!idle&&!drag&&!promotion&&!moving&&!glance?.manual&&t>t0+1150;
+ const still=!idle&&!drag&&!promotion&&!moving&&!lookTarget&&t>t0+1150;
  if(!still)glassTime+=dt;
  scene.classList.toggle('resting',still||reduceMotion);
  if(promotion){
@@ -307,9 +330,7 @@ function target(x,side=sideAt(x),source='control'){
  if(sceneHeld)return;
  cancelPromotion();stopIdle();
  goal=x;aimBias=side;
- if(source==='scroll'){followScroll=true;glance=null}
- else if(source==='drag'){followScroll=false;glance=null}
- else manualTurn(side*96);
+ if(source!=='drag')trackLook(side*96,source==='scroll'?46:30);
  dirty=true;wake();
 }
 function step(d){goTo(wrap(Math.round(goal)+d))}
@@ -341,11 +362,13 @@ async function bootStage(){
  b.addEventListener('mouseenter',()=>{dirty=true;wake()});b.addEventListener('mouseleave',()=>{dirty=true;wake()});
  const tick=document.createElement('button');tick.setAttribute('aria-label',s.name);tick.addEventListener('click',()=>goTo(i));byId('ticks').append(tick);dots.push(tick);
  });
- sectors.forEach((s,i)=>maps.push(customCard(s,i,true)));make3D();resizeStage();t0=performance.now();wake();scene.classList.add('ready');
+ sectors.forEach((s,i)=>maps.push(customCard(s,i,true)));make3D();resizeStage();t0=performance.now();
+ if(!lastPointer&&!scrollY&&!goal)idleAfter=t0+1450;
+ wake();scene.classList.add('ready');
 }
 scene.addEventListener('pointerdown',e=>{
  if(sceneHeld||!e.isPrimary||e.button!==0||e.target.closest('#controls'))return;
- cancelPromotion();stopIdle();glance=null;followScroll=false;
+ cancelPromotion();stopIdle();glance=null;lookTarget=null;gazeSpeed=0;
  drag={x:e.clientX,y:e.clientY,last:e.clientX,when:performance.now(),begin:pos,side:bias,look:gaze,pan:false,v:0};
 });
 scene.addEventListener('pointermove',e=>{

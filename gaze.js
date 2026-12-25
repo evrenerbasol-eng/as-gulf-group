@@ -19,20 +19,37 @@ const portrait = (() => {
    brush.drawImage(background,0,0,1920,1080);
    painted=true;
  }
+ function paintCell(n){
+   const cell=n%9;
+   brush.drawImage(ready.get(Math.floor(n/9)),cell%3*896,Math.floor(cell/3)*1080,896,1080,512,0,896,1080);
+ }
  function draw(n){
-   intended=Math.min(96,Math.max(0,Math.round(n)));
+   intended=Math.min(96,Math.max(0,Math.round(n*256)/256));
    if(fallback){
+     intended=Math.round(intended);
      if(poster.readyState>=2&&!poster.seeking&&Math.abs(poster.currentTime-(intended+.4)/24)>.019)
        poster.currentTime=(intended+.4)/24;
-     return;
+     return true;
    }
+   if(intended===last)return true;
    paintBase();
-   const sheet=Math.floor(intended/9), cell=intended%9;
+   // Adjacent frames can live on different sheets. Only advance the
+   // animation clock once both are ready, including during a reversal.
+   const lower=Math.floor(intended), mix=intended-lower;
+   const sheet=Math.floor(lower/9), nextSheet=Math.floor(Math.ceil(intended)/9);
    if(at!==sheet){at=sheet;warm()}
-   if(intended===last||!painted||!ready.has(sheet))return;
-   brush.drawImage(ready.get(sheet),cell%3*896,Math.floor(cell/3)*1080,896,1080,512,0,896,1080);
+   if(!painted)return false;
+   if(!ready.has(sheet)){decode(sheet);return false}
+   if(!ready.has(nextSheet)){decode(nextSheet);return false}
+   paintCell(lower);
+   if(mix){
+     brush.globalAlpha=mix;
+     paintCell(lower+1);
+     brush.globalAlpha=1;
+   }
    last=intended;canvas.style.opacity=1;
    canvas.dataset.frame=String(last);
+   return true;
  }
  function useClip(){
    if(fallback)return;
@@ -76,9 +93,9 @@ const portrait = (() => {
      }
      if(Math.abs(n-at)>1||fallback){image.close?.();return}
      ready.set(n,image);
-     if(n===at)draw(intended);
+     if(n===at||n===Math.floor(Math.ceil(intended)/9))draw(intended);
    }catch{
-     if(n===at)useClip();
+     if(n===at||n===Math.floor(Math.ceil(intended)/9))useClip();
    }finally{pending.delete(n)}
  }
  function warm(){
@@ -95,5 +112,5 @@ const portrait = (() => {
      for(let i=2;i<count&&!fallback;i++)try{await file(i)}catch{}
    },1000);
  }
- return {start,draw,has:n=>fallback||ready.has(Math.floor(Math.round(n)/9))};
+ return {start,draw};
 })();
