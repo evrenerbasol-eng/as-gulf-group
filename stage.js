@@ -177,6 +177,7 @@ let lastTick=0, rendered=0, glassTime=0, sceneHeld=false, idleAfter=0;
 let bias=0, aimBias=0, promotion=null, idleSpeed=0;
 let gaze=0, gazeSpeed=0, glance=null, glanceIn=0, lastPointer=null;
 let smallLooks=1, lookTarget=null;
+let pointerStart=null;
 const smooth=t=>t*t*(3-2*t);
 const sideAt=n=>{const s=wrap(n,2);return s<=1?s:2-s};
 function stopIdle(ms=3000){
@@ -221,14 +222,27 @@ function sweepEase(t){
  const d=(u<ramp?ramp*x*x*x*(1-.5*x):u-ramp*.5)/(1-ramp);
  return t<=.5?d:1-d;
 }
-function trackLook(end,rate){
+function trackLook(end,lag=0){
  glance=null;smallLooks=1;glanceIn=0;
- lookTarget={end,rate};
+ if(lag)gazeSpeed=0;
+ lookTarget={end,lag};
 }
 function followLook(dt){
- // A critically damped response preserves velocity across rapid changes
- // of direction. Limit travel even for a single large wheel event.
- const {end,rate}=lookTarget;
+ const {end,lag}=lookTarget;
+ if(lag){
+   // Scroll and pointer input track the user's latest position directly.
+   // Start at the displayed angle, independent of the idle orbit's phase.
+   const next=lerp(gaze,end,1-Math.exp(-dt/lag));
+   const done=reduceMotion||Math.abs(next-end)<.04;
+   const frame=done?end:next;
+   if(portrait.draw(frame,done?null:end)||reduceMotion){
+     gaze=frame;
+     if(done)lookTarget=null;
+   }
+   return;
+ }
+ // Keep the existing damped turn for the navigation controls.
+ const rate=30;
  const seconds=dt/1000, omega=12, limit=2*rate/omega;
  const gap=clamp(gaze-end,-limit,limit);
  const impulse=(gazeSpeed+omega*gap)*seconds, decay=Math.exp(-omega*seconds);
@@ -242,10 +256,6 @@ function followLook(dt){
  }
 }
 function updateGaze(dt,quiet){
- if(drag?.pan){
-   const look=narrow.matches?96*sideAt(pos):clamp(drag.look-(pos-drag.begin)*52,0,96);
-   trackLook(look,46);
- }
  if(lookTarget){followLook(dt);return}
  if(!glance&&quiet){
    glanceIn-=dt;
@@ -330,7 +340,8 @@ function target(x,side=sideAt(x),source='control'){
  if(sceneHeld)return;
  cancelPromotion();stopIdle();
  goal=x;aimBias=side;
- if(source!=='drag')trackLook(side*96,source==='scroll'?46:30);
+ if(source==='scroll')trackLook(side*96,107);
+ else if(source==='control')trackLook(side*96);
  dirty=true;wake();
 }
 function step(d){goTo(wrap(Math.round(goal)+d))}
@@ -339,13 +350,30 @@ function scrollSet(progress){
  if(sceneHeld||drag||!vis||byId('home').hidden)return;
  if(promotion&&Math.abs(scrollY-promotion.scrollOrigin)<2)return;
  if(progress<.00001&&window.scrollY>1)return;
- target(progress,progress,'scroll');
+ // Use the equivalent carousel position in the nearest revolution.
+ pointerStart=null;
+ target(progress+6*Math.round((pos-progress)/6),progress,'scroll');
 }
 scene.addEventListener('pointermove',e=>{
  if(e.pointerType!=='mouse'||drag||sceneHeld||promotion)return;
  if(lastPointer&&lastPointer[0]===e.clientX&&lastPointer[1]===e.clientY)return;
  lastPointer=[e.clientX,e.clientY];stopIdle();
+ if(reduceMotion||e.buttons||e.target.closest('#controls')){pointerStart=null;return}
+ // A deliberate sideways move follows the pointer. Ignore entry, jitter
+ // and vertical moves so the wheel retains control while scrolling.
+ if(!pointerStart||e.timeStamp-pointerStart.time>350){
+   pointerStart={x:e.clientX,y:e.clientY,time:e.timeStamp,active:false};return;
+ }
+ pointerStart.time=e.timeStamp;
+ const dx=Math.abs(e.clientX-pointerStart.x),dy=Math.abs(e.clientY-pointerStart.y);
+ if(!pointerStart.active&&(dx<12||dx<dy))return;
+ if(!dx)return;
+ pointerStart.active=true;pointerStart.x=e.clientX;pointerStart.y=e.clientY;
+ const box=scene.getBoundingClientRect();
+ trackLook(96*clamp(((e.clientX-box.left)/box.width-.18)/.64),90);
+ wake();
 });
+scene.addEventListener('pointerleave',()=>{pointerStart=null});
 scene.addEventListener('focusin',()=>{if(!sceneHeld&&!promotion)stopIdle();dirty=true;wake()});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&promotion){cancelPromotion();target(Math.round(pos),bias>.5?1:0)}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastTick=performance.now();wake()}});
@@ -368,7 +396,7 @@ async function bootStage(){
 }
 scene.addEventListener('pointerdown',e=>{
  if(sceneHeld||!e.isPrimary||e.button!==0||e.target.closest('#controls'))return;
- cancelPromotion();stopIdle();glance=null;lookTarget=null;gazeSpeed=0;
+ cancelPromotion();stopIdle();glance=null;lookTarget=null;gazeSpeed=0;pointerStart=null;
  drag={x:e.clientX,y:e.clientY,last:e.clientX,when:performance.now(),begin:pos,side:bias,look:gaze,pan:false,v:0};
 });
 scene.addEventListener('pointermove',e=>{
@@ -378,8 +406,13 @@ scene.addEventListener('pointermove',e=>{
  if(!drag.pan&&Math.abs(e.clientY-drag.y)>Math.abs(d)){drag=null;return}
  if(!drag.pan){drag.pan=true;scene.setPointerCapture(e.pointerId);}scene.classList.add('dragging');
  const t=performance.now(),dt=Math.max(10,t-drag.when);
- drag.v=(e.clientX-drag.last)/dt;drag.when=t;drag.last=e.clientX;
- target(drag.begin-d/(width*(narrow.matches?.62:.34)),drag.side,'drag');
+ const dx=e.clientX-drag.last;
+ drag.v=dx/dt;drag.when=t;drag.last=e.clientX;
+ const span=width*(narrow.matches?.62:.34);
+ target(drag.begin-d/span,drag.side,'drag');
+ // Integrate each mouse delta, so reversing at either edge works immediately.
+ drag.look=clamp(drag.look+dx*52/span,0,96);
+ trackLook(narrow.matches&&e.pointerType!=='mouse'?96*sideAt(goal):drag.look,90);
 });
 function release(e){
  if(!drag||(e.type==='lostpointercapture'&&e.target!==scene))return;
@@ -387,12 +420,18 @@ function release(e){
  const fast=(performance.now()-drag.when<120?clamp(-drag.v,-1,1):0);
  let dest=Math.round(goal+fast*.22);
  if(Math.abs(dx)>width*.06&&dest===Math.round(drag.begin))dest+=Math.sign(dx);
- target(dest,narrow.matches?sideAt(dest):Math.round(drag.side));scene.classList.remove('dragging')}
+ // Snap the card without pulling the head back to the old side.
+ target(dest,narrow.matches?sideAt(dest):Math.round(drag.side),'drag');
+ if(narrow.matches&&e.pointerType!=='mouse')trackLook(96*sideAt(dest),107);
+ scene.classList.remove('dragging')}
  drag=null;
 }
 ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>scene.addEventListener(ev,release));
 window.addEventListener('resize',resizeStage);
 new IntersectionObserver(([entry])=>{vis=entry.isIntersecting;if(vis){lastTick=performance.now();resizeStage();wake()}}).observe(scene);
+// Keep below-the-fold SVG animations off the first wheel gesture.
+new IntersectionObserver(([entry])=>entry.target.classList.toggle('inView',entry.isIntersecting),
+ {rootMargin:'120px 0px'}).observe(byId('levels').parentElement);
 document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>step(Number(b.dataset.step)));
 window.addEventListener('keydown',e=>{
  if(sceneHeld||!vis||byId('navigation').open||byId('home').hidden)return;

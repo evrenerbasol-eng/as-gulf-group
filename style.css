@@ -52,6 +52,8 @@ h1,h2,p{margin:0;font-weight:inherit}h1{font-weight:260;font-size:clamp(64px,8.9
 .intro p,.storyHead>p:last-child,.parts details p{font-size:clamp(1.05rem,1.5vw,1.75rem);line-height:1.55;color:#c4d0c8;max-width:35em}
 .intro p{max-width:26em}
 .cross{display:grid;grid-template-columns:54% 1fr;align-items:start}
+.cross:not(.inView) :is(.asgm,#emblem){visibility:hidden}
+.cross:not(.inView) .asgm *{animation-play-state:paused}
 .level{position:relative;display:flex;align-items:center;min-height:clamp(100px,9.6vw,172px);border-top:1px solid var(--rim);gap:2.05vw;color:#ceddd4}
 .level:last-child{border-bottom:1px solid var(--rim)}
 .level .asgm{width:clamp(56px,5.8vw,108px);flex-shrink:0}.level span{font-size:clamp(24px,2.7vw,56px);letter-spacing:-.036em;line-height:1.14;transition:translate .5s var(--ease)}

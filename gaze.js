@@ -9,6 +9,8 @@ const portrait = (() => {
   'media/look-08.webp','media/look-09.webp','media/look-10.webp'
  ];
  const background=new Image(), packed=new Map(), ready=new Map(), pending=new Set();
+ // Small decoded copies bridge rapid scrubs between full-resolution sheets.
+ const scrub=new Map();
  const poster=document.getElementById('footage');
  const canvas=document.getElementById('screen'), brush=canvas.getContext('2d',{alpha:false});
  let last=-1, at=0, intended=0, painted=false, fallback=false;
@@ -19,11 +21,12 @@ const portrait = (() => {
    brush.drawImage(background,0,0,1920,1080);
    painted=true;
  }
- function paintCell(n){
-   const cell=n%9;
-   brush.drawImage(ready.get(Math.floor(n/9)),cell%3*896,Math.floor(cell/3)*1080,896,1080,512,0,896,1080);
+ function paintCell(n,images){
+   const cell=n%9, img=images.get(Math.floor(n/9));
+   const w=img.width/3,h=img.height/3;
+   brush.drawImage(img,cell%3*w,Math.floor(cell/3)*h,w,h,512,0,896,1080);
  }
- function draw(n){
+ function draw(n,goal=null){
    intended=Math.min(96,Math.max(0,Math.round(n*256)/256));
    if(fallback){
      intended=Math.round(intended);
@@ -37,18 +40,22 @@ const portrait = (() => {
    // animation clock once both are ready, including during a reversal.
    const lower=Math.floor(intended), mix=intended-lower;
    const sheet=Math.floor(lower/9), nextSheet=Math.floor(Math.ceil(intended)/9);
-   if(at!==sheet){at=sheet;warm()}
    if(!painted)return false;
-   if(!ready.has(sheet)){decode(sheet);return false}
-   if(!ready.has(nextSheet)){decode(nextSheet);return false}
-   paintCell(lower);
+   const missing=!ready.has(sheet)||!ready.has(nextSheet);
+   const quick=goal!==null&&missing&&scrub.has(sheet)&&scrub.has(nextSheet);
+   // Prepare full detail just before the pointer settles. During fast
+   // travel, skip decoding sheets the user will have already passed.
+   if(at!==sheet&&(!quick||Math.abs(goal-n)<14)){at=sheet;warm()}
+   if(missing&&!quick){decode(sheet);decode(nextSheet);return false}
+   const images=quick?scrub:ready;
+   paintCell(lower,images);
    if(mix){
      brush.globalAlpha=mix;
-     paintCell(lower+1);
+     paintCell(lower+1,images);
      brush.globalAlpha=1;
    }
-   last=intended;canvas.style.opacity=1;
-   canvas.dataset.frame=String(last);
+   last=quick?-1:intended;canvas.style.opacity=1;
+   canvas.dataset.frame=String(intended);
    return true;
  }
  function useClip(){
@@ -107,10 +114,17 @@ const portrait = (() => {
    background.src=poster.poster;
    warm();
    if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-   // Fill the download queue gradually, leaving the main panels first priority.
+   // Use the same downloads. Keep the original three full-size sheets
+   // and build small scrub frames one at a time (under 40 MiB total).
    if(location.protocol!=='file:')setTimeout(async()=>{
-     for(let i=2;i<count&&!fallback;i++)try{await file(i)}catch{}
-   },1000);
+     for(let k=0;k<count&&!fallback;k++)try{
+       const i=(k+2)%count, blob=await file(i);
+       if(typeof createImageBitmap!=='function')continue;
+       const img=await createImageBitmap(blob,{resizeWidth:864,resizeHeight:1053,resizeQuality:'low'});
+       if(img.width===864&&img.height===1053)scrub.set(i,img);
+       else img.close?.();
+     }catch{}
+   },300);
  }
  return {start,draw};
 })();
