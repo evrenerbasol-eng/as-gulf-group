@@ -175,9 +175,8 @@ function layout(time){
 }
 let lastTick=0, rendered=0, glassTime=0, sceneHeld=false, idleAfter=0;
 let bias=0, aimBias=0, promotion=null, idleSpeed=0;
-let gaze=0, gazeSpeed=0, glance=null, glanceIn=0, lastPointer=null;
+let gaze=0, gazeSpeed=0, glance=null, glanceIn=0;
 let smallLooks=1, lookTarget=null;
-let pointerStart=null;
 const smooth=t=>t*t*(3-2*t);
 const sideAt=n=>{const s=wrap(n,2);return s<=1?s:2-s};
 function stopIdle(ms=3000){
@@ -351,29 +350,8 @@ function scrollSet(progress){
  if(promotion&&Math.abs(scrollY-promotion.scrollOrigin)<2)return;
  if(progress<.00001&&window.scrollY>1)return;
  // Use the equivalent carousel position in the nearest revolution.
- pointerStart=null;
  target(progress+6*Math.round((pos-progress)/6),progress,'scroll');
 }
-scene.addEventListener('pointermove',e=>{
- if(e.pointerType!=='mouse'||drag||sceneHeld||promotion)return;
- if(lastPointer&&lastPointer[0]===e.clientX&&lastPointer[1]===e.clientY)return;
- lastPointer=[e.clientX,e.clientY];stopIdle();
- if(reduceMotion||e.buttons||e.target.closest('#controls')){pointerStart=null;return}
- // A deliberate sideways move follows the pointer. Ignore entry, jitter
- // and vertical moves so the wheel retains control while scrolling.
- if(!pointerStart||e.timeStamp-pointerStart.time>350){
-   pointerStart={x:e.clientX,y:e.clientY,time:e.timeStamp,active:false};return;
- }
- pointerStart.time=e.timeStamp;
- const dx=Math.abs(e.clientX-pointerStart.x),dy=Math.abs(e.clientY-pointerStart.y);
- if(!pointerStart.active&&(dx<12||dx<dy))return;
- if(!dx)return;
- pointerStart.active=true;pointerStart.x=e.clientX;pointerStart.y=e.clientY;
- const box=scene.getBoundingClientRect();
- trackLook(96*clamp(((e.clientX-box.left)/box.width-.18)/.64),90);
- wake();
-});
-scene.addEventListener('pointerleave',()=>{pointerStart=null});
 scene.addEventListener('focusin',()=>{if(!sceneHeld&&!promotion)stopIdle();dirty=true;wake()});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&promotion){cancelPromotion();target(Math.round(pos),bias>.5?1:0)}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastTick=performance.now();wake()}});
@@ -391,16 +369,19 @@ async function bootStage(){
  const tick=document.createElement('button');tick.setAttribute('aria-label',s.name);tick.addEventListener('click',()=>goTo(i));byId('ticks').append(tick);dots.push(tick);
  });
  sectors.forEach((s,i)=>maps.push(customCard(s,i,true)));make3D();resizeStage();t0=performance.now();
- if(!lastPointer&&!scrollY&&!goal)idleAfter=t0+1450;
+ if(!scrollY&&!goal)idleAfter=t0+1450;
  wake();scene.classList.add('ready');
 }
 scene.addEventListener('pointerdown',e=>{
  if(sceneHeld||!e.isPrimary||e.button!==0||e.target.closest('#controls'))return;
- cancelPromotion();stopIdle();glance=null;lookTarget=null;gazeSpeed=0;pointerStart=null;
- drag={x:e.clientX,y:e.clientY,last:e.clientX,when:performance.now(),begin:pos,side:bias,look:gaze,pan:false,v:0};
+ cancelPromotion();stopIdle();glance=null;lookTarget=null;gazeSpeed=0;
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,last:e.clientX,when:performance.now(),begin:pos,side:bias,look:gaze,pan:false,v:0};
 });
+// Hover highlights the glass without interrupting the portrait or orbit.
 scene.addEventListener('pointermove',e=>{
- if(!drag||!e.isPrimary)return;
+ if(!drag||drag.id!==e.pointerId)return;
+ // A release before pointer capture may have happened outside the scene.
+ if(e.pointerType==='mouse'&&!(e.buttons&1)){release(e);return}
  const d=e.clientX-drag.x;
  if(!drag.pan&&Math.abs(d)<6)return;
  if(!drag.pan&&Math.abs(e.clientY-drag.y)>Math.abs(d)){drag=null;return}
@@ -415,7 +396,7 @@ scene.addEventListener('pointermove',e=>{
  trackLook(narrow.matches&&e.pointerType!=='mouse'?96*sideAt(goal):drag.look,90);
 });
 function release(e){
- if(!drag||(e.type==='lostpointercapture'&&e.target!==scene))return;
+ if(!drag||e.pointerId!==drag.id||(e.type==='lostpointercapture'&&e.target!==scene))return;
  if(drag.pan){avoidClick=performance.now()+380;let dx=drag.x-drag.last;
  const fast=(performance.now()-drag.when<120?clamp(-drag.v,-1,1):0);
  let dest=Math.round(goal+fast*.22);
