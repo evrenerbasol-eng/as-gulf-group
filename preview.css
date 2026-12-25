@@ -1,4 +1,5 @@
 /* The selected sector opens over a still scene. */
+.panel.lifted .flat{visibility:hidden}
 #scene.held .orbitLight,#scene.resting .orbitLight{animation-play-state:paused}
 body.previewing{overflow:hidden}
 #controls{transition:opacity .24s ease}

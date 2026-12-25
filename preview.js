@@ -24,6 +24,7 @@ function dismissSheets(){
     d.removeAttribute('style');
     d.replaceChildren();
   }
+  for(const card of cards)card.classList.remove('lifted');
   document.body.classList.remove('previewing');
   if(!byId('navigation').open)holdScene(false);
 }
@@ -36,10 +37,13 @@ for(const d of [sectorPreview,enquiry]){
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismissSheets();
   });
 }
-function openCard(i){
+function presentCard(i){
   if(sceneHeld||sectorPreview.open||drag)return;
   const s=sectors[i], box=cards[i].getBoundingClientRect(), left=box.left+box.width/2<innerWidth/2;
   holdScene(true);
+  // The active piece is now represented by the sheet, never twice.
+  cards[i].classList.add('lifted');
+  if(webgl){glCards[i].visible=false;webgl.render(world,cam)}
   sectorPreview.classList.toggle('onRight',!left);
   sectorPreview.innerHTML=`<div class="sheetTop">${still(s)}</div>
    ${closeControl}

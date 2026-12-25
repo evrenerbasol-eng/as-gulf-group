@@ -56,12 +56,13 @@ function showDetail(s){
 }
 function navigate(id,pop=false){
  const departingY=window.scrollY;
+ cancelPromotion();
  dismissSheets();closeMenu();countObs?.disconnect();GoldMarket.unmount();
  const market=id==='gold-market';
  const s=sectors.find(a=>a.id===(market?'gold':id));if(!s&&id!=='group')id='home';
  const fromHome=!homePage.hidden;
  if(!pop&&location.hash!=='#'+id){
- history.replaceState({y:departingY,pos:goal},'',location.href);
+ history.replaceState({y:departingY,pos:goal,bias:aimBias},'',location.href);
  history.pushState({},'','#'+id)
  }
  if(s){
@@ -82,7 +83,7 @@ function navigate(id,pop=false){
   if(id==='group'){const y=byId('group').offsetTop; if(!pop&&fromHome&&!reduceMotion){let sc={y:window.scrollY};gsap.to(sc,{y,duration:.98,ease:'power2.inOut',onUpdate:()=>window.scrollTo(0,sc.y)})}else window.scrollTo(0,y)}
   else{
     window.scrollTo({top:pop?history.state?.y||0:0,behavior:'instant'});
-    target(pop?history.state?.pos||0:0);
+    target(pop?history.state?.pos||0:0,pop?history.state?.bias??0:0);
   }
   const saved=pop?history.state:null;
   requestAnimationFrame(()=>{
@@ -91,7 +92,7 @@ function navigate(id,pop=false){
    if(saved?.y!=null){
      window.scrollTo({top:saved.y,behavior:'instant'});
      ScrollTrigger.update();
-     if(saved.pos!=null)target(saved.pos);
+     if(saved.pos!=null)target(saved.pos,saved.bias??sideAt(saved.pos));
    }
    updateHeader();
   })

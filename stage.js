@@ -5,11 +5,10 @@ const clamp = (v,a=0,b=1) => Math.max(a,Math.min(b,v));
 const lerp=(a,b,k)=>a+(b-a)*k;
 const wrap=(v,n=6)=>((v%n)+n)%n;
 const scene=byId('scene'), art=byId('art'), panebox=byId('panes'), liner=byId('orbit');
-const media=byId('footage'), screenCanvas=byId('screen'), ctx=screenCanvas.getContext('2d',{alpha:false});
 const spark=byId('spark'), sparks=spark.getContext('2d');
 const cards=[], maps=[], windows=[];
 const narrow=matchMedia('(max-aspect-ratio: 9/10), (max-width: 670px) and (orientation: portrait)');
-let lastView=-1, nowFrame=0, waitingForFrame=false, vis=true;
+let lastView=-1, nowFrame=0, vis=true;
 let cam, webgl, world, width=1456,height=819, pos=0, goal=0, sel=0, drag=null, avoidClick=0, dirty=true, t0=0, playRaf=0;
 const glCards=[], images=[], dots=[], motes=Array.from({length:320},()=>[Math.random(),Math.random(),Math.random(),Math.random()]);
 const quad=[
@@ -101,7 +100,7 @@ function renderPanel(i,q,opacity,z,small,intro,time){
  const left=Math.min(...q.map(a=>a[0])),right=Math.max(...q.map(a=>a[0])),top=Math.min(...q.map(a=>a[1])),bottom=Math.max(...q.map(a=>a[1]));
  btn.style.cssText='visibility:visible;left:'+left+'px;top:'+top+'px;width:'+(right-left)+'px;height:'+(bottom-top)+'px;z-index:'+Math.round(100+z*60)+';opacity:'+(webgl?1:opacity*intro)+';clip-path:polygon('+q.map(p=>(p[0]-left)+'px '+(p[1]-top)+'px').join(',')+')';
  if(webgl){
-  const m=glCards[i],uni=m.material.uniforms;m.visible=true;m.renderOrder=Math.round(100+z*60);
+  const m=glCards[i],uni=m.material.uniforms;m.visible=!btn.classList.contains('lifted');m.renderOrder=Math.round(100+z*60);
   uni.progress.value=intro*1.12;uni.small.value=small;uni.fade.value=opacity;uni.light.value=((glassTime*.000077+i*.31)%1)*5.4-2;uni.hot.value=hot?1:0;
   const attr=m.geometry.attributes.position;
   for(let k=0;k<attr.count;k++){
@@ -125,27 +124,10 @@ function resizeStage(){
  if(webgl){webgl.setSize(width,height,false);cam.aspect=width/height;cam.fov=2*Math.atan(height/3000)*180/Math.PI;cam.updateProjectionMatrix()}
  spark.width=width;spark.height=height;dirty=true;wake();
 }
-function drawFrame(){
- if(media.readyState<2)return;
- if(!screenCanvas.width||screenCanvas.width!==media.videoWidth){screenCanvas.width=media.videoWidth;screenCanvas.height=media.videoHeight}
- ctx.drawImage(media,0,0);screenCanvas.style.opacity=1;waitingForFrame=false;
- if(Math.abs(media.currentTime-nowFrame/24)>.018)seek();
-}
-function seek(){
- if(media.readyState<2||media.seeking||waitingForFrame)return;
- if(Math.abs(media.currentTime-nowFrame/24)<.018)return;
- waitingForFrame=true;media.currentTime=nowFrame/24;
-}
-media.addEventListener('loadeddata',drawFrame);media.addEventListener('seeked',drawFrame);
-if(media.readyState>=2)drawFrame();
 function layout(time){
  const mobile=narrow.matches, end=clamp((time-t0-70)/950);
  const intro=reduceMotion?1:1-(1-end)**1.5;
- const k=wrap(pos,2),side=k<=1?k:2-k,cycle=pos-side;
- // An idle glance uses the same clip, without shifting the user's scroll position.
- const head=side+(1-2*side)*.105*idleLean;
- let targetFrame=Math.round(96*head);
- if(targetFrame!==nowFrame){nowFrame=targetFrame;seek()}
+ const side=bias,cycle=pos-side;
  if(mobile!==scene.classList.contains('portrait'))scene.classList.toggle('portrait',mobile);
  const scx=width/1456, scy=height/819;
  const aspectFactor=clamp((width/height)/(16/9),.84,1.09);
@@ -154,9 +136,9 @@ function layout(time){
  const al=[1,1,1,0,0,1],zlist=[1-side*.36,.64+side*.36,-.38,-1,-1,-.38];
  sparks.clearRect(0,0,width,height);
  for(let i=0;i<6;i++){
- const f=wrap(i-cycle),j=Math.floor(f),nn=(j+1)%6,rem=f-j;
+ const f=wrap(i-cycle),j=Math.floor(f),nn=(j+1)%6,frac=f-j,rem=.36*frac+.64*smooth(frac);
  let q=lerpQuad(slots[j],slots[nn],rem),z=lerp(zlist[j],zlist[nn],rem),opacity=lerp(al[j],al[nn],rem);
- let small=clamp((.34-z)*3.55);
+ let small=smooth(clamp((.14-z)*6));
  if(mobile){
    const rel=wrap(i-pos+3)-3,r=Math.abs(rel);
    const W=Math.min(.72*width,.48*height),H=W*.685,amount=1-.23*Math.min(1,r);
@@ -164,16 +146,13 @@ function layout(time){
    q=[[X-W*.50*amount,Y-H*.47*amount],[X+W*.5*amount,Y-H*.52*amount],[X+W*.485*amount,Y+H*.48*amount],[X-W*.515*amount,Y+H*.5*amount]];
    z=1-r;opacity=clamp(1.9-r);small=clamp((r-.5)*2);
  }else{
+   if(j===0&&rem>0){
+     const arc=Math.sin(Math.PI*rem), center=xy(q,.5,.5);
+     q=q.map(([x,y])=>[x+(x-center[0])*.16*arc,y+(y-center[1])*.105*arc+55*arc]);
+     z+=arc*.26;
+   }
    const cy=q.reduce((a,p)=>a+p[1],0)/4;
    q=q.map(p=>[p[0]*scx,(cy+(p[1]-cy)*aspectFactor)*scy]);
- }
- if(idleLean>0){
-   // A few degrees around the same orbit, with a smaller drift on portrait screens.
-   const u=idleLean*(1-side*2), near=z>.1, dx=(near?-1:1)*width*(mobile?.022:.014)*u;
-   const mx=(q[0][0]+q[1][0]+q[2][0]+q[3][0])*.25;
-   const my=(q[0][1]+q[1][1]+q[2][1]+q[3][1])*.25;
-   const depth=(mx/width-.5)*.09*u;
-   q=q.map(([x,y])=>[x+dx+(x-mx)*depth+(y-my)*.014*u,y+(y-my)*depth-(x-mx)*.015*u+height*.011*depth*25]);
  }
  windows[i]=q;
  renderPanel(i,q,opacity,z,small,intro,time);
@@ -194,57 +173,163 @@ function layout(time){
  dots.forEach((el,i)=>{el.setAttribute('aria-current',i===index?'true':'false');cards[i].tabIndex=i===index?0:-1});
  }
 }
-let lastTick=0,rendered=0;
-let sceneHeld=false, idleLean=0, phase=0, idleAfter=0, hoverHold=false, easingOut=false, glassTime=0;
+let lastTick=0, rendered=0, glassTime=0, sceneHeld=false, idleAfter=0;
+let bias=0, aimBias=0, promotion=null, idleSpeed=0;
+let gaze=0, glance=null, glanceIn=0, followScroll=false, lastPointer=null;
+const smooth=t=>t*t*(3-2*t);
+const sideAt=n=>{const s=wrap(n,2);return s<=1?s:2-s};
+function stopIdle(ms=3000){
+ idleAfter=performance.now()+ms;idleSpeed=0;glanceIn=0;
+}
 function holdScene(hold){
  if(hold===sceneHeld)return;
  sceneHeld=hold;
  scene.classList.toggle('held',hold);
- if(!hold){lastTick=performance.now();idleAfter=lastTick+1600;dirty=true;wake()}
+ if(hold){promotion=null;glance=null;followScroll=false}
+ else{lastTick=performance.now();stopIdle(2600);dirty=true;wake()}
 }
-function settleIdle(){
- if(idleLean>0)easingOut=true;
- idleAfter=performance.now()+3200;
+function turnTowards(end,ms){
+ if(reduceMotion){gaze=end;glance=null;return}
+ glance={from:gaze,to:end,age:0,duration:Math.max(180,ms)};
 }
-scene.addEventListener('pointermove',e=>{
- if(e.pointerType!=='mouse'||drag||sceneHeld)return;
- hoverHold=!!e.target.closest('.panel,#controls>*,#ticks');
- idleAfter=performance.now()+3000;
-});
-scene.addEventListener('pointerleave',()=>{hoverHold=false});
-scene.addEventListener('focusin',()=>{dirty=true;wake()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastTick=performance.now();wake()}});
+function noticePanel(){
+ // Look across the scene, then follow a passing panel for one short turn.
+ // The head rests between glances, independent of the orbit's slow pace.
+  const frontProgress=wrap(pos-bias,1);
+ let end;
+ if(!narrow.matches&&frontProgress>.27&&frontProgress<.65&&gaze>61){
+   // Catch a front panel as it crosses the torso towards the left.
+   end=clamp(84-94*(frontProgress+.14),10,46);
+ }else if(gaze<36)end=72+Math.random()*21;
+ else if(gaze>64)end=5+Math.random()*23;
+ else end=Math.random()<.5?12:85;
+ if(Math.abs(gaze-49)>30&&Math.random()<.15)end=46+Math.random()*9;
+ const distance=Math.abs(gaze-end);
+ const ms=Math.max(1060,distance*(24+Math.random()*4));
+ turnTowards(end,ms);
+ glanceIn=ms+2700+Math.random()*3200;
+}
+function updateGaze(dt,quiet){
+ if(followScroll){
+   gaze=96*sideAt(pos);
+   if(Math.abs(pos-goal)<.0004)followScroll=false;
+ }else if(drag?.pan){
+   const look=narrow.matches?96*sideAt(pos):clamp(drag.look-(pos-drag.begin)*52,0,96);
+   gaze=lerp(gaze,look,1-Math.exp(-dt/90));
+ }else{
+   if(quiet){
+     if(glanceIn===0)glanceIn=1650;
+     glanceIn-=dt;
+     if(glanceIn<=0&&!glance)noticePanel();
+   }
+   if(glance&&(quiet||promotion||glance.manual)){
+     const next=Math.min(glance.duration,glance.age+dt);
+     const t=next/glance.duration;
+     // The photographed endpoints already slow down; keep the middle fluid.
+     const f=lerp(glance.from,glance.to,.56*t+.44*smooth(t));
+     if(portrait.has(f)||promotion||glance.manual){
+       glance.age=next;gaze=f;
+       if(t===1)glance=null;
+     }
+   }
+ }
+ nowFrame=gaze;
+ portrait.draw(gaze);
+}
+function manualTurn(end){
+ followScroll=false;
+ turnTowards(end,Math.max(320,Math.abs(gaze-end)*15));
+ if(glance)glance.manual=true;
+}
+function faceFor(index){
+ if(narrow.matches)return sideAt(index);
+ const center=windows[index]?.reduce((sum,v)=>sum+v[0],0)/4;
+ if(center!=null&&cards[index].style.visibility!=='hidden')return center<width*.5?0:1;
+ const slot=wrap(index-(pos-bias)+2.5)-2.5;
+ return slot<.5?0:1;
+}
+function promote(i){
+ if(sceneHeld||drag||byId('home').hidden)return;
+ const face=faceFor(i);
+ const dest=pos+wrap(i-pos+3)-3;
+ const travel=Math.abs((dest-face)-(pos-bias));
+ const gazeGap=Math.abs(gaze-face*96);
+ const ms=reduceMotion?0:Math.min(1420,Math.max(180,Math.min(1,Math.abs(dest-pos))*690,travel*870,Math.abs(face-bias)*690,gazeGap*13.4));
+ stopIdle();
+ goal=dest;aimBias=face;followScroll=false;
+ promotion={index:i,scrollOrigin:scrollY,from:pos,fromBias:bias,age:0,ms,landed:0};
+ turnTowards(face*96,ms);
+ dirty=true;wake();
+}
+function cancelPromotion(){
+ if(!promotion)return;
+ promotion=null;glance=null;goal=pos;aimBias=bias;stopIdle();
+}
 function tick(t){
- playRaf=0;if(!vis||!cards.length||!maps.length||document.hidden||(sceneHeld&&!dirty))return;
+ playRaf=0;
+ if(!vis||!cards.length||!maps.length||document.hidden||byId('home').hidden)return;
+ if(sceneHeld){if(dirty){layout(t);dirty=false}return}
  const dt=clamp(t-lastTick,1,60);lastTick=t;
- const moving=Math.abs(goal-pos)>.0004;
- const still=sceneHeld||(!drag&&(hoverHold||scene.querySelector('button:focus-visible')));
- const quiet=!reduceMotion&&!still&&!drag&&!moving&&t>idleAfter&&t>t0+1250&&scrollY<2;
+ const moving=Math.abs(goal-pos)>.0004||Math.abs(aimBias-bias)>.0004;
+ const idle=!reduceMotion&&!promotion&&!drag&&!moving&&t>idleAfter&&t>t0+1450&&scrollY<=byId('track').offsetHeight-innerHeight+1;
+ const still=!idle&&!drag&&!promotion&&!moving&&!glance?.manual&&t>t0+1150;
  if(!still)glassTime+=dt;
- scene.classList.toggle('resting',Boolean(still||reduceMotion));
- if(easingOut&&!sceneHeld){
-   idleLean*=Math.exp(-dt/165);
-   if(idleLean<.0005){easingOut=false;phase=idleLean=0}
- }else if(quiet){
-   phase=(phase+dt*Math.PI/6200)%(2*Math.PI);
-   idleLean=(1-Math.cos(phase))*.5;
+ scene.classList.toggle('resting',still||reduceMotion);
+ if(promotion){
+   const move=promotion;
+   move.age+=dt;
+   const t1=move.ms?smooth(clamp(move.age/move.ms)):1;
+   pos=lerp(move.from,goal,t1);bias=lerp(move.fromBias,aimBias,t1);
+   if(t1===1){pos=goal;bias=aimBias;move.landed+=dt}
+ }else if(idle){
+   // One uninterrupted revolution in about eighty seconds. If the last card
+   // was on the right, carry it across the front before advancing the count.
+   idleSpeed=lerp(idleSpeed,1,1-Math.exp(-dt/900));
+   let ds=dt*idleSpeed/13600;
+   if(!narrow.matches&&bias>0){const step=Math.min(bias,ds);bias-=step;ds-=step}
+   pos+=ds;goal=pos;aimBias=bias;
+ }else{
+   const k=reduceMotion||!moving?1:1-Math.exp(-dt/(drag?47:107));
+   pos=lerp(pos,goal,k);bias=lerp(bias,aimBias,k);
  }
- if(moving||dirty||t-t0<1150||(!reduceMotion&&t-rendered>(quiet||easingOut?29:65)&&(!still||easingOut))){
- pos=(reduceMotion||!moving)?goal:lerp(pos,goal,1-Math.exp(-dt/(drag?47:107)));
- layout(t);dirty=false;rendered=t;
+ updateGaze(dt,idle);
+ if(promotion||moving||dirty||t-t0<1150||(!still&&t-rendered>=15)){
+   layout(t);dirty=false;rendered=t;
  }
- if(!sceneHeld&&(!reduceMotion||moving||t-t0<1140))wake()
+ if(promotion&&promotion.landed>=(reduceMotion?0:90)){
+   const i=promotion.index;promotion=null;presentCard(i);
+   return;
+ }
+ if(!reduceMotion||moving||promotion||t-t0<1140)wake();
 }
-function wake(){if(!playRaf&&vis)playRaf=requestAnimationFrame(tick)}
-function target(x){if(sceneHeld)return;if(x!==goal)settleIdle();goal=x;dirty=true;wake()}
-function step(d){target(Math.round(goal)+d)}
-function goTo(i){target(goal+wrap(i-goal+3)-3)}
+function wake(){if(!playRaf&&vis&&!document.hidden)playRaf=requestAnimationFrame(tick)}
+function target(x,side=sideAt(x),source='control'){
+ if(sceneHeld)return;
+ cancelPromotion();stopIdle();
+ goal=x;aimBias=side;
+ if(source==='scroll'){followScroll=true;glance=null}
+ else if(source==='drag'){followScroll=false;glance=null}
+ else manualTurn(side*96);
+ dirty=true;wake();
+}
+function step(d){goTo(wrap(Math.round(goal)+d))}
+function goTo(i){target(goal+wrap(i-goal+3)-3,faceFor(i))}
 function scrollSet(progress){
  if(sceneHeld||drag||!vis||byId('home').hidden)return;
+ if(promotion&&Math.abs(scrollY-promotion.scrollOrigin)<2)return;
  if(progress<.00001&&window.scrollY>1)return;
- target(progress);
+ target(progress,progress,'scroll');
 }
+scene.addEventListener('pointermove',e=>{
+ if(e.pointerType!=='mouse'||drag||sceneHeld||promotion)return;
+ if(lastPointer&&lastPointer[0]===e.clientX&&lastPointer[1]===e.clientY)return;
+ lastPointer=[e.clientX,e.clientY];stopIdle();
+});
+scene.addEventListener('focusin',()=>{if(!sceneHeld&&!promotion)stopIdle();dirty=true;wake()});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&promotion){cancelPromotion();target(Math.round(pos),bias>.5?1:0)}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastTick=performance.now();wake()}});
 async function bootStage(){
+ portrait.start();
  const refs=await Promise.all(['panel0.webp','panel1.webp','still.png'].map(n=>fromURL('media/'+n)));
  images.push(...refs);await document.fonts.ready;
  const source=refs.slice(0,2).map(getPixels);
@@ -252,7 +337,7 @@ async function bootStage(){
  sectors.forEach((s,i)=>{
  if(i>1)maps.push(customCard(s,i));
  const b=document.createElement('button');b.setAttribute('aria-label','Explore '+s.name);b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-controls','sectorPreview');b.className='panel';b.dataset.id=s.id;panebox.append(b);cards.push(b);
- b.addEventListener('click',()=>{if(performance.now()>avoidClick)openCard(i)});
+ b.addEventListener('click',()=>{if(performance.now()>avoidClick)promote(i)});
  b.addEventListener('mouseenter',()=>{dirty=true;wake()});b.addEventListener('mouseleave',()=>{dirty=true;wake()});
  const tick=document.createElement('button');tick.setAttribute('aria-label',s.name);tick.addEventListener('click',()=>goTo(i));byId('ticks').append(tick);dots.push(tick);
  });
@@ -260,7 +345,8 @@ async function bootStage(){
 }
 scene.addEventListener('pointerdown',e=>{
  if(sceneHeld||!e.isPrimary||e.button!==0||e.target.closest('#controls'))return;
- drag={x:e.clientX,y:e.clientY,last:e.clientX,when:performance.now(),begin:goal,pan:false,v:0};
+ cancelPromotion();stopIdle();glance=null;followScroll=false;
+ drag={x:e.clientX,y:e.clientY,last:e.clientX,when:performance.now(),begin:pos,side:bias,look:gaze,pan:false,v:0};
 });
 scene.addEventListener('pointermove',e=>{
  if(!drag||!e.isPrimary)return;
@@ -270,7 +356,7 @@ scene.addEventListener('pointermove',e=>{
  if(!drag.pan){drag.pan=true;scene.setPointerCapture(e.pointerId);}scene.classList.add('dragging');
  const t=performance.now(),dt=Math.max(10,t-drag.when);
  drag.v=(e.clientX-drag.last)/dt;drag.when=t;drag.last=e.clientX;
- target(drag.begin-d/(width*(narrow.matches?.62:.34)));
+ target(drag.begin-d/(width*(narrow.matches?.62:.34)),drag.side,'drag');
 });
 function release(e){
  if(!drag||(e.type==='lostpointercapture'&&e.target!==scene))return;
@@ -278,12 +364,12 @@ function release(e){
  const fast=(performance.now()-drag.when<120?clamp(-drag.v,-1,1):0);
  let dest=Math.round(goal+fast*.22);
  if(Math.abs(dx)>width*.06&&dest===Math.round(drag.begin))dest+=Math.sign(dx);
- target(dest);scene.classList.remove('dragging')}
+ target(dest,narrow.matches?sideAt(dest):Math.round(drag.side));scene.classList.remove('dragging')}
  drag=null;
 }
 ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>scene.addEventListener(ev,release));
 window.addEventListener('resize',resizeStage);
-new IntersectionObserver(([entry])=>{vis=entry.isIntersecting;if(vis){resizeStage();seek();wake()}}).observe(scene);
+new IntersectionObserver(([entry])=>{vis=entry.isIntersecting;if(vis){lastTick=performance.now();resizeStage();wake()}}).observe(scene);
 document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>step(Number(b.dataset.step)));
 window.addEventListener('keydown',e=>{
  if(sceneHeld||!vis||byId('navigation').open||byId('home').hidden)return;

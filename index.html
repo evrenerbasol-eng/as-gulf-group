@@ -11,7 +11,7 @@
 <link rel="preload" href="vendor/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="gold.css">
-<link rel="stylesheet" href="preview.css">
+<link rel="stylesheet" href="preview.css?v=orbit2">
 </head>
 <body>
 <header id="top">
@@ -23,7 +23,7 @@
 <section id="track" aria-label="Sector carousel">
 <div id="scene" tabindex="0" aria-roledescription="carousel" aria-label="Explore our six sectors. Drag, swipe or use the arrow keys.">
 <div id="art">
-<video id="footage" src="media/turn.mp4" poster="media/poster.jpg" preload="auto" muted playsinline disablepictureinpicture></video>
+<video id="footage" data-source="media/turn.mp4" poster="media/look-base.webp" preload="none" muted playsinline disablepictureinpicture></video>
 <canvas id="screen" aria-hidden="true"></canvas>
 <svg id="orbit" aria-hidden="true" viewBox="0 0 1456 819" preserveAspectRatio="none">
 <defs>
@@ -71,7 +71,8 @@
 <script src="marks.js"></script>
 <script src="gold.js"></script>
 <script src="sectors.js"></script>
-<script src="stage.js"></script>
-<script src="preview.js"></script>
-<script src="app.js"></script>
+<script src="gaze.js"></script>
+<script src="stage.js?v=orbit2"></script>
+<script src="preview.js?v=orbit2"></script>
+<script src="app.js?v=orbit2"></script>
 </body></html>
