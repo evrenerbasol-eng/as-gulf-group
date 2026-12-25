@@ -1,0 +1,74 @@
+/* Spot gold */
+.marketLink,.goldHistory{display:inline-flex;align-items:center;gap:12px;color:var(--gold);white-space:nowrap}
+.marketLink{margin-left:clamp(22px,2.5vw,52px);vertical-align:baseline;padding:12px 20px;border:1px solid #f0cf9366;border-radius:32px;font-size:clamp(16px,1.2vw,23px);line-height:1.35;background:linear-gradient(120deg,#fed59913,#0b1916a3);backdrop-filter:blur(10px)}
+.marketLink svg{align-self:center;width:1.45em}
+.marketLink:hover,.goldHistory:hover{color:#fff8e9;border-color:#f4dfa8}
+#goldDashboard{background:radial-gradient(ellipse at 72% 36%,#093629 0,transparent 62%),linear-gradient(#041510,#02110e 86%,#041510);padding-block:clamp(105px,14svh,175px) clamp(68px,10svh,144px);--muted:#b5c6be;--glassPad:clamp(30px,3.65vw,78px)}
+#goldDashboard .inner{max-width:1870px}
+.marketHead,.spotRow,.calcHead,.marketNotes{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.marketHead{margin:0 0 clamp(25px,4svh,54px)}
+.marketHead h2{font-size:clamp(48px,5.3vw,108px);line-height:1.08;letter-spacing:-.046em;font-weight:260;outline:0}
+.goldHistory{font-size:clamp(17px,1.3vw,23px);padding-block:10px}
+.outArrow{font-family:Arial,sans-serif;font-size:1.2em;transition:transform .3s}
+.goldHistory:hover .outArrow{transform:translate(2px,-2px)}
+.marketGlass{position:relative;display:grid;grid-template-columns:54% 46%;border-radius:clamp(20px,2.1vw,50px);border:1px solid transparent;background:linear-gradient(112deg,#112f26f7,#071c17fc 40%,#09231dfc 74%,#17332afc) padding-box,linear-gradient(125deg,#edcd89,#68847877 18%,#b7b99a66 47%,#efd29e 75%,#547d6a 98%) border-box;box-shadow:inset 2px 2px 5px #f9efb615,inset -2px -2px 5px #fbf5d00c,0 22px 56px #0003;font-size:clamp(16px,1.25vw,24px);color:var(--muted);font-variant-numeric:tabular-nums}
+.marketGlass:before{position:absolute;content:'';top:-1px;left:7%;width:15%;height:1px;background:linear-gradient(90deg,transparent,#ffe7ba,transparent);filter:drop-shadow(0 1px 4px #f0ad5d)}
+.spotSide,.calcSide{min-width:0;padding:var(--glassPad);display:flex;flex-direction:column;position:relative}
+.spotSide{background:radial-gradient(ellipse 76% 85% at 5% 0%,#d6aa6817,transparent 95%);border-radius:inherit}
+.spotSide:after{position:absolute;content:'';right:0;top:10%;height:80%;width:1px;background:var(--rim)}
+.marketTag{color:var(--gold);letter-spacing:.18em;font-size:.87em;font-weight:400}
+#feedState{display:inline-flex;align-items:center;gap:10px;font-size:.9em}
+#feedState:before{content:'';width:7px;height:7px;background:#ddbb82;border-radius:50%}
+#feedState[data-live=true]{color:#b1edcc}
+#feedState[data-live=true]:before{background:#88e7b5;box-shadow:0 0 0 5px #58e7a015,0 0 14px #7ce9ad73}
+.spotPrice{font-size:clamp(54px,6.25vw,116px);color:#fff7e7;font-weight:265;letter-spacing:-.055em;line-height:1.06;margin:clamp(18px,2.65vh,40px) 0 6px}
+.spotDesc{margin-bottom:clamp(25px,4vh,66px)}
+.goldWeights{border-top:1px solid var(--rim);margin-top:auto;padding-top:clamp(22px,3.4vh,48px);display:grid;grid-template-columns:44% 56%}
+.goldWeights strong,#goldTotal{display:block;font-size:clamp(25px,2.4vw,48px);line-height:1.2;font-weight:300;letter-spacing:-.035em;margin-top:8px;color:var(--pale)}
+.calcHead{margin-bottom:clamp(24px,4vh,68px)}
+.calcHead h3{color:var(--pale);margin:0;font-weight:290;letter-spacing:-.03em;font-size:clamp(26px,2.4vw,48px)}
+.bullion{width:clamp(56px,5vw,94px);margin-top:-.55em;flex-shrink:0}
+.goldEntry{display:flex;align-items:center;padding:0 clamp(14px,1.5vw,32px);margin-top:12px;border:1px solid #d9d4ad52;border-radius:12px;background:#010c0999}
+.goldEntry:focus-within{border-color:var(--gold)}
+.goldEntry input,.goldEntry select{font:inherit;color:var(--pale);background:transparent;border:0;outline-offset:3px}
+.goldEntry input{flex:1;min-width:0;font-size:clamp(24px,2vw,40px);padding:15px 8px 15px 0;outline:0}
+.goldEntry select{border-left:1px solid var(--rim);padding:4px 0 4px 1em;cursor:pointer;color:var(--gold)}
+.goldEntry select option{background:#0a211a}
+#goldHelp{color:#ffcf9d;font-size:.9em;margin-top:7px}
+.goldResult{margin-top:auto;padding-top:clamp(22px,3.3vh,48px)}
+#goldTotal{color:var(--gold);overflow-wrap:anywhere}
+.marketNotes{color:#a5bbb2;flex-wrap:wrap;position:relative;font-size:clamp(14px,1.08vw,20px);margin-top:1.5em}
+.marketNotes a{color:var(--gold)}
+.marketNotes a:hover{text-decoration:underline}
+#sourceTime:not(:empty):before{content:'·';margin-inline:.85em}
+@media(max-width:820px){
+ #goldDashboard{--glassPad:clamp(21px,5vw,32px);padding-block:100px 45px}
+ #goldDashboard .inner{max-width:695px}
+ .marketGlass{grid-template-columns:100%;font-size:15px}
+ .marketHead h2{font-size:clamp(31px,8.6vw,50px)}
+ .marketHead{margin-bottom:20px}
+ .goldHistory{font-size:15px;gap:6px}
+ .goldHistory svg{display:none}
+ .spotSide:after{left:var(--glassPad);top:auto;bottom:0;width:calc(100% - 2 * var(--glassPad));height:1px}
+ .spotPrice{font-size:clamp(46px,13.6vw,66px);margin:14px 0 4px}
+ .spotDesc{margin-bottom:19px}
+ .goldWeights{padding-top:16px}
+ .goldWeights strong,#goldTotal{font-size:clamp(21px,5.8vw,32px);margin-top:5px}
+ .calcHead{margin-bottom:19px}
+ .calcHead h3{font-size:25px}
+ .goldEntry{margin-top:8px}
+ .goldEntry input{font-size:21px;padding-block:12px}
+ .goldResult{padding-top:17px}
+ .marketNotes{font-size:13px;gap:6px;margin-top:16px}
+ #sourceTime:not(:empty):before{margin-inline:.5em}
+ .marketLink{padding:11px 15px;gap:9px}
+}
+@media(max-width:370px){
+ .marketLink{margin-left:16px;padding-inline:12px;font-size:15px}
+ .marketHead{gap:6px}
+ .marketHead h2{font-size:28px}
+ .goldHistory{font-size:14px}
+ #goldDashboard{--glassPad:17px}
+ .marketGlass{font-size:14px}
+ .marketNotes{font-size:12px}
+}

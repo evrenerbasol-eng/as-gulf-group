@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AS Gulf Group</title>
+<meta name="theme-color" content="#030706">
+<meta name="description" content="Explore AS Gulf Group across precious materials, technology, Swiss hospitality, trade, mining and construction.">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="media/as.svg" type="image/svg+xml">
+<link rel="preload" href="vendor/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="gold.css">
+<link rel="stylesheet" href="preview.css">
+</head>
+<body>
+<header id="top">
+<a id="identity" href="#home" aria-label="AS Gulf Group home"><img src="media/as.svg" alt=""><span>AS GULF GROUP</span></a>
+<nav aria-label="Primary"><a href="#group" id="toGroup">The Group</a>
+<button id="menuOpen" aria-controls="navigation" aria-expanded="false"><span>Menu</span><i></i></button></nav>
+</header>
+<main id="home">
+<section id="track" aria-label="Sector carousel">
+<div id="scene" tabindex="0" aria-roledescription="carousel" aria-label="Explore our six sectors. Drag, swipe or use the arrow keys.">
+<div id="art">
+<video id="footage" src="media/turn.mp4" poster="media/poster.jpg" preload="auto" muted playsinline disablepictureinpicture></video>
+<canvas id="screen" aria-hidden="true"></canvas>
+<svg id="orbit" aria-hidden="true" viewBox="0 0 1456 819" preserveAspectRatio="none">
+<defs>
+ <linearGradient id="arc">
+ <stop stop-color="#f3c98a" stop-opacity=".02"/><stop offset=".16" stop-color="#f7d39e" stop-opacity=".56"/><stop offset=".4" stop-color="#ffedce"/><stop offset=".58" stop-color="#fff6db"/><stop offset=".8" stop-color="#ffcb8d" stop-opacity=".85"/><stop offset="1" stop-color="#dab788" stop-opacity=".08"/>
+ </linearGradient>
+ <linearGradient id="rear"><stop stop-color="#ffe2b7" stop-opacity=".08"/><stop offset=".13" stop-color="#fbd49f" stop-opacity=".6"/><stop offset=".36" stop-color="#ffce96" stop-opacity="0"/><stop offset=".64" stop-color="#ffce96" stop-opacity="0"/><stop offset=".86" stop-color="#fbd49f" stop-opacity=".64"/><stop offset="1" stop-color="#f9d998" stop-opacity=".24"/></linearGradient>
+ <filter id="soft" x="-30%" y="-400%" width="160%" height="900%"><feGaussianBlur stdDeviation="4.3"/></filter>
+ <linearGradient id="glint"><stop stop-color="#f9b773" stop-opacity="0"/><stop offset=".5" stop-color="#ffedd4"/><stop offset="1" stop-color="#f9b773" stop-opacity="0"/></linearGradient>
+</defs>
+<g fill="none">
+<path d="M98 497C-130 338 304 271 726 280S1592 329 1319 508" stroke="url(#rear)" stroke-width="1.65"/>
+<path id="rim" d="M104 568C345 704 1095 685 1310 519" stroke="url(#arc)" stroke-width="1.9"/>
+<use href="#rim" stroke="url(#arc)" stroke-width="7" filter="url(#soft)" opacity=".71"/>
+<path class="orbitLight" d="M104 568C345 704 1095 685 1310 519" stroke="#fff4df" stroke-width="2.7" stroke-dasharray="20 1400" filter="url(#soft)"/>
+</g></svg>
+<div id="panes"></div><canvas id="spark" aria-hidden="true"></canvas>
+</div>
+<div id="controls">
+<div class="counter" aria-live="polite"><span id="number">01</span><span class="of">/ 06</span></div>
+<div class="swipe">
+<div class="arrows"><button aria-label="Previous sector" data-step="-1"></button><button aria-label="Next sector" data-step="1"></button></div>
+<span class="dragLabel">Drag to explore</span>
+<div id="ticks" aria-label="Select a sector"></div>
+</div>
+<button id="scroll">Scroll<i></i></button>
+</div>
+</div></section>
+<section id="group" aria-labelledby="groupHeading"><div class="inner">
+<p class="eyebrow">AS Gulf Group</p>
+<div class="intro"><h1 id="groupHeading">The Group</h1><p>Six sectors, each with its own craft. Explore the materials we trade, the places we build and the people we welcome.</p></div>
+<div class="cross"><div id="levels"></div><aside id="emblem" aria-hidden="true"><div></div></aside></div>
+</div></section>
+</main>
+<main id="detail" hidden></main>
+<footer><a href="#home" class="footmark"><img src="media/as.svg" alt="">AS GULF GROUP</a><a href="#group">The Group</a><a href="#home">Back to top</a></footer>
+<dialog id="navigation" aria-label="Site menu">
+<div class="menuWrap"><div class="menuMedia"><div id="menuPicture"></div></div>
+<div class="menuList"><a href="#home">Home</a><a href="#group">The Group</a><a href="#gold-market" id="goldMenu">Gold market</a><div id="menuSectors"></div></div>
+<button id="closeMenu" aria-label="Close menu">Close <span>×</span></button></div>
+</dialog>
+<dialog id="sectorPreview" class="glassSheet" aria-labelledby="previewName" aria-describedby="previewSummary"></dialog>
+<dialog id="enquiry" class="glassSheet" aria-labelledby="enquiryName"></dialog>
+<script src="vendor/three.js"></script><script src="vendor/gsap.js"></script><script src="vendor/ScrollTrigger.js"></script>
+<script src="marks.js"></script>
+<script src="gold.js"></script>
+<script src="sectors.js"></script>
+<script src="stage.js"></script>
+<script src="preview.js"></script>
+<script src="app.js"></script>
+</body></html>
